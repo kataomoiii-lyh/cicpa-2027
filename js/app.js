@@ -1,12 +1,22 @@
 /* CICPA 2027 备考站 —— 原生 JS，无构建、无外部依赖。
  * 数据：data/index.json（清单）→ data/progress.json、data/problems/*.json、data/dates.json（可选）
- * 注意：data/ 由“CICPA备考管家”每日自动提交，请勿改动其结构（见 CLAUDE.md）。 */
+ * 注意：data/ 由“CICPA备考管家”每日自动提交，请勿改动其结构（见 CLAUDE.md）。
+ *
+ * 取数策略（见 CLAUDE.md“前端取数方式”）：
+ *  - index.json、progress.json、dates.json、最新 HOT 道题：每次都取最新（?v=时间戳 + no-store）；
+ *  - 更早的题：用浏览器缓存 + ETag 校验（cache:'no-cache'），没变化时服务器只回 304；
+ *  - 先取“最新几道 + 进度”就渲染，更早的题在后台补齐；
+ *  - 切回页面时只更新清单、进度和最新几道；点页脚“刷新数据”才全部重新校验。 */
 (function () {
   'use strict';
   var EXAM_START = Date.parse('2027-08-27T16:00:00Z'); // 2027-08-28 00:00 北京时间
+  var HOT = 3; // 每次都强制取最新的题目数量（下午补卡片的通常是最新一题）
   var LS = { status: 'cicpa:status', cards: 'cicpa:cards' };
-  var state = { progress: null, problems: [], dates: [], index: null, error: null };
+  var state = { progress: null, problems: [], dates: [], index: null, error: null, offline: false, partial: false, loadedAt: 0 };
+  var files = {};            // 'problems/0001.json' → 题目对象（或数组）
+  var ui = { open: {}, shown: {}, q: '' }; // 重绘时保留：展开的折叠块、翻开的答案、搜索词
   var app = document.getElementById('app');
+  var lastSig = '', lastRoute = null, lastHadView = false, inflight = null;
 
   /* ---------- 工具 ---------- */
   function h(tag, attrs) {
@@ -16,6 +26,7 @@
       if (v == null || v === false) continue;
       if (k === 'class') el.className = v;
       else if (k === 'text') el.textContent = v;
+      else if (k === 'html') el.innerHTML = v;
       else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
       else el.setAttribute(k, v === true ? '' : v);
     }
@@ -33,9 +44,11 @@
       localStorage.setItem(key, JSON.stringify(val));
     } catch (e) { return {}; }
   }
-  function getJSON(path) {
-    return fetch(path + '?v=' + Date.now(), { cache: 'no-store' }).then(function (r) {
-      if (!r.ok) throw new Error(path + ' → HTTP ' + r.status);
+  function getJSON(path, fresh) {
+    var url = fresh ? path + '?v=' + Date.now() : path;
+    return fetch(url, { cache: fresh ? 'no-store' : 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error(path.replace(/^data\//, '') + ' → HTTP ' + r.status);
+      if (r.headers.get('x-sw-cache')) state.offline = true;
       return r.json();
     });
   }
@@ -47,9 +60,7 @@
     return 'chip';
   }
   function chip(s) { return h('span', { class: chipClass(s), text: s }); }
-  function pad(n) { return n < 10 ? '0' + n : '' + n; }
   function fmtDate(iso) { var p = String(iso).split('-'); return p.length === 3 ? (+p[1]) + ' 月 ' + (+p[2]) + ' 日' : iso; }
-  function bjNow() { return Date.now(); }
   function daysTo(ts) { return Math.ceil((ts - Date.now()) / 86400000); }
   function remoteStatus(id) {
     var l = (state.progress && state.progress.problemStatus) || [];
@@ -61,29 +72,77 @@
     return loc ? { status: loc, note: '本机标记', local: true } : remoteStatus(id);
   }
   function para(lines, cls) { return h('div', { class: cls || 'pbody' }, (lines || []).map(function (t) { return h('p', { text: t }); })); }
+  function fold(key, title, body, openByDefault) {
+    var open = key in ui.open ? ui.open[key] : !!openByDefault;
+    var d = h('details', { open: open }, h('summary', { text: title }), body);
+    d.addEventListener('toggle', function () { ui.open[key] = d.open; });
+    return d;
+  }
+
+  var ICONS = {
+    '': '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    problems: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+    cards: '<rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3.5h11.5A2.5 2.5 0 0 1 21 6v11.5"/>',
+    progress: '<path d="M5 20v-8M12 20V4M19 20v-5M3 20.5h18"/>',
+    dates: '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>'
+  };
+  function icon(name) {
+    return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + ICONS[name] + '</svg>';
+  }
+
+  /* ---------- 会计分录：拆成“科目 | 借方 | 贷方”三列，金额右对齐 ---------- */
+  var AMT = /^(.*?\S)[\s　]+(-?[\d,，]+(?:\.\d+)?(?:\s*(?:万元|亿元|元))?)$/;
+  function journal(lines) {
+    var side = null, parsed = 0;
+    var rows = lines.map(function (raw) {
+      var line = String(raw).replace(/[\s　]+$/, '');
+      var lead = line.match(/^[\s　]*/)[0], body = line.slice(lead.length);
+      if (/^借/.test(body)) side = 'd'; else if (/^贷/.test(body)) side = 'c';
+      var m = line.match(AMT);
+      if (!m) { if (!/^[借贷]/.test(body)) side = null; return { text: line }; }
+      parsed++;
+      return { text: m[1], amt: m[2], side: side || 'd' };
+    });
+    if (!parsed) return h('div', { class: 'jwrap' }, h('div', { class: 'journal', text: lines.join('\n') }));
+    var g = h('div', { class: 'jgrid', role: 'table', 'aria-label': '会计分录' });
+    rows.forEach(function (r) {
+      if (r.amt == null) { g.appendChild(h('div', { class: 'jrow jhead', role: 'row' }, h('span', { role: 'cell', text: r.text }))); return; }
+      g.appendChild(h('div', { class: 'jrow', role: 'row' },
+        h('span', { class: 'jacc', role: 'cell', text: r.text }),
+        h('span', { class: 'jamt', role: 'cell', text: r.side === 'd' ? r.amt : '' }),
+        h('span', { class: 'jamt', role: 'cell', text: r.side === 'c' ? r.amt : '' })));
+    });
+    return h('div', { class: 'jwrap' }, g);
+  }
 
   /* ---------- 组件 ---------- */
   function flash(item, key, withRate) {
-    var ans = h('div', { class: 'fa', hidden: true }, h('p', { text: item.a }));
-    var rate = store(LS.cards)[key];
+    var shown = !!ui.shown[key];
+    var ans = h('div', { class: 'fa', hidden: !shown }, h('p', { text: item.a }));
     var ops = h('div', { class: 'row ops' });
-    var show = h('button', { class: 'btn pri', type: 'button' }, '显示答案');
+    var show = h('button', { class: shown ? 'btn' : 'btn pri', type: 'button', 'aria-expanded': String(shown) }, shown ? '收起答案' : '显示答案');
     function paintRate() {
       var r = store(LS.cards)[key];
-      ops.querySelectorAll('.rate').forEach(function (b) { b.classList.toggle('sel', b.dataset.v === r); b.classList.toggle('ok', b.dataset.v === 'ok'); b.classList.toggle('warn', b.dataset.v === 'again'); });
+      ops.querySelectorAll('.rate').forEach(function (b) {
+        var on = b.dataset.v === r;
+        b.classList.toggle('sel', on); b.classList.toggle('ok', b.dataset.v === 'ok'); b.classList.toggle('warn', b.dataset.v === 'again');
+        b.setAttribute('aria-pressed', String(on));
+      });
     }
     function rateBtn(v, label) {
-      return h('button', { class: 'btn rate', type: 'button', 'data-v': v, onclick: function () {
+      return h('button', { class: 'btn rate', type: 'button', 'data-v': v, hidden: !shown, onclick: function () {
         var m = store(LS.cards); if (m[key] === v) delete m[key]; else m[key] = v; store(LS.cards, m); paintRate();
       } }, label);
     }
     show.addEventListener('click', function () {
-      var open = ans.hidden; ans.hidden = !open; show.textContent = open ? '收起答案' : '显示答案';
+      var open = ans.hidden; ans.hidden = !open; ui.shown[key] = open;
+      show.textContent = open ? '收起答案' : '显示答案';
       show.className = open ? 'btn' : 'btn pri';
+      show.setAttribute('aria-expanded', String(open));
       ops.querySelectorAll('.rate').forEach(function (b) { b.hidden = !open; });
     });
     ops.appendChild(show);
-    if (withRate !== false) { ops.appendChild(rateBtn('ok', '记得 ✓')); ops.appendChild(rateBtn('again', '忘了 ✗')); ops.querySelectorAll('.rate').forEach(function (b) { b.hidden = true; }); }
+    if (withRate !== false) { ops.appendChild(rateBtn('ok', '记得 ✓')); ops.appendChild(rateBtn('again', '忘了 ✗')); }
     var box = h('div', { class: 'flash' }, h('div', { class: 'fq', text: item.q }), ans, ops);
     paintRate();
     return box;
@@ -91,48 +150,58 @@
 
   function statusButtons(p) {
     var cur = statusOf(p.id);
-    var wrap = h('div', { class: 'row' });
+    var wrap = h('div', { class: 'row', role: 'group', 'aria-label': '做题状态' });
     ['待做', '已做完', '没懂，待复讲'].forEach(function (s) {
-      var cls = 'btn' + (cur.status === s ? ' sel' + (s === '已做完' ? ' ok' : s !== '待做' ? ' warn' : '') : '');
-      wrap.appendChild(h('button', { class: cls, type: 'button', onclick: function () {
+      var on = cur.status === s;
+      var cls = 'btn' + (on ? ' sel' + (s === '已做完' ? ' ok' : s !== '待做' ? ' warn' : '') : '');
+      wrap.appendChild(h('button', { class: cls, type: 'button', 'aria-pressed': String(on), onclick: function () {
         var m = store(LS.status); m[p.id] = s; store(LS.status, m); render();
       } }, s));
     });
     return wrap;
   }
 
-  function renderProblem(p, opts) {
-    opts = opts || {};
+  function problemHead(p, tag) {
     var st = statusOf(p.id);
-    var root = h('article', { class: 'card' });
-    root.appendChild(h('div', { class: 'row' }, chip('大题 ' + p.n), h('span', { class: 'chip acc', text: p.subject + ' · ' + p.topic }), chip(p.type), chip(st.status)));
-    root.appendChild(h('h1', { text: p.title }));
-    root.appendChild(h('div', { class: 'muted', text: fmtDate(p.date) + (st.note ? ' · ' + st.note : '') }));
-    root.appendChild(h('h2', { text: '题目' }));
-    root.appendChild(h('div', { class: 'q' }, para(p.question)));
+    return [
+      h('div', { class: 'row' }, chip('大题 ' + p.n), h('span', { class: 'chip acc', text: p.subject + ' · ' + p.topic }), chip(p.type), chip(st.status)),
+      h(tag || 'h1', { class: 'ptitle', text: p.title }),
+      h('div', { class: 'muted', text: fmtDate(p.date) + (st.note ? ' · ' + st.note : '') })
+    ];
+  }
+
+  // 题目详情：左栏“题目 + 要求 + 状态”，右栏“解析 + 分录 + 发散 + 考点”；≥1024px 时并排
+  function renderProblem(p) {
+    var root = h('article', { class: 'card split' });
+    root.appendChild(h('header', { class: 'phead' }, problemHead(p)));
+    var left = h('div', { class: 'pcol pcol-q' });
+    left.appendChild(h('h2', { text: '题目' }));
+    left.appendChild(h('div', { class: 'q' }, para(p.question)));
     if (p.requirements && p.requirements.length) {
-      root.appendChild(h('div', { class: 'pbody' }, h('b', { text: '要求：' }), h('ol', { class: 'req' }, p.requirements.map(function (t) { return h('li', { text: t }); }))));
+      left.appendChild(h('div', { class: 'pbody' }, h('b', { text: '要求：' }), h('ol', { class: 'req' }, p.requirements.map(function (t) { return h('li', { text: t }); }))));
     }
-    root.appendChild(h('div', { class: 'row', style: 'margin-top:12px' }, statusButtons(p)));
+    left.appendChild(h('div', { class: 'row', style: 'margin-top:12px' }, statusButtons(p)));
+    var right = h('div', { class: 'pcol pcol-a' });
+    right.appendChild(h('h2', { class: 'acol-h', text: '解析' }));
     (p.solution || []).forEach(function (s, i) {
-      var lines = s.lines || [];
-      root.appendChild(h('details', null, h('summary', { text: '解析 ' + (i + 1) + '：' + s.title }), h('div', { class: 'dbody' }, para(lines))));
+      right.appendChild(fold(p.id + ':s' + i, '解析 ' + (i + 1) + '：' + s.title, h('div', { class: 'dbody' }, para(s.lines))));
     });
     if (p.journal && p.journal.length) {
-      root.appendChild(h('details', null, h('summary', { text: '会计分录' }), h('div', { class: 'dbody' }, h('div', { class: 'jwrap' }, h('div', { class: 'journal', text: p.journal.join('\n') })))));
+      right.appendChild(fold(p.id + ':j', '会计分录', h('div', { class: 'dbody' }, journal(p.journal))));
     }
     if (p.expansion && p.expansion.length) {
-      root.appendChild(h('details', { open: opts.open ? true : null }, h('summary', { text: '考点发散' }), h('div', { class: 'dbody pbody' }, h('ol', null, p.expansion.map(function (t) { return h('li', { text: t }); })))));
+      right.appendChild(fold(p.id + ':x', '考点发散', h('div', { class: 'dbody pbody' }, h('ol', null, p.expansion.map(function (t) { return h('li', { text: t }); }))), true));
     }
     if (p.points && p.points.length) {
-      root.appendChild(h('h3', { text: '考点清单', style: 'margin-top:16px' }));
-      root.appendChild(h('div', { class: 'tags' }, p.points.map(function (t) { return h('span', { class: 'chip acc', text: t }); })));
+      right.appendChild(h('h3', { text: '考点清单', style: 'margin-top:16px' }));
+      right.appendChild(h('div', { class: 'tags' }, p.points.map(function (t) { return h('span', { class: 'chip acc', text: t }); })));
     }
+    root.appendChild(left); root.appendChild(right);
     return root;
   }
 
   function cardsSection(p) {
-    var frag = h('section', null);
+    var frag = h('section', { id: 'cards-' + p.id });
     if (p.cards && p.cards.length) {
       frag.appendChild(h('h2', { text: '复习卡 · 大题 ' + p.n }));
       p.cards.forEach(function (c, i) { frag.appendChild(flash(c, p.id + ':c' + i)); });
@@ -152,13 +221,20 @@
     });
     return best;
   }
+  function problemItem(p) {
+    return h('a', { class: 'item', href: '#/problem/' + p.id },
+      h('div', { class: 'no', text: String(p.n) }),
+      h('div', { class: 'tx' }, h('b', { text: p.title }), h('span', { class: 'muted', text: p.subject + ' · ' + p.topic + ' · ' + fmtDate(p.date) })),
+      chip(statusOf(p.id).status));
+  }
 
   /* ---------- 页面 ---------- */
   function viewHome() {
     var v = h('div');
     var days = daysTo(EXAM_START);
-    var ps = state.problems, done = ps.filter(function (p) { return statusOf(p.id).status === '已做完'; }).length;
-    var total = ps.length;
+    var ps = state.problems, total = Math.max(ps.length, ((state.index && state.index.problems) || []).length);
+    var done = ps.filter(function (p) { return statusOf(p.id).status === '已做完'; }).length;
+    var again = ps.filter(function (p) { return /没懂/.test(statusOf(p.id).status); });
     var hero = h('div', { class: 'hero' });
     hero.appendChild(h('div', { class: 'card' },
       h('div', { class: 'muted', text: '距专业阶段考试（2027-08-28 起，北京时间）' }),
@@ -168,25 +244,38 @@
       h('div', { class: 'stats' },
         h('div', { class: 'stat' }, h('b', { text: String(total) }), h('span', { text: '已推送大题' })),
         h('div', { class: 'stat' }, h('b', { text: String(done) }), h('span', { text: '已做完' })),
-        h('div', { class: 'stat' }, h('b', { text: String(ps.filter(function (p) { return /没懂/.test(statusOf(p.id).status); }).length) }), h('span', { text: '待复讲' }))),
-      h('div', { class: 'bar' }, h('i', { style: 'width:' + (total ? Math.round(done / total * 100) : 0) + '%' })),
+        h('div', { class: 'stat' }, h('b', { text: String(again.length) }), h('span', { text: '待复讲' }))),
+      h('div', { class: 'bar', role: 'progressbar', 'aria-label': '做题进度', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(done) },
+        h('i', { style: 'width:' + (total ? Math.round(done / total * 100) : 0) + '%' })),
       state.progress ? h('div', { class: 'muted', text: '当前：' + state.progress.currentSubject + ' · ' + state.progress.currentTopic }) : null));
     v.appendChild(hero);
+
+    var latest = ps[ps.length - 1];
+    if (latest) {
+      v.appendChild(h('div', { class: 'sechead' }, h('h2', { text: '今日大题' }), h('a', { class: 'btn ghost', href: '#/problems' }, '全部大题')));
+      var nc = (latest.cards || []).length, nv = (latest.variant || []).length;
+      v.appendChild(h('article', { class: 'card today' },
+        problemHead(latest, 'h3'),
+        h('div', { class: 'q' }, h('p', { class: 'clamp', text: (latest.question || []).join('\n') })),
+        h('div', { class: 'muted', text: '共 ' + (latest.requirements || []).length + ' 问 · 解析 ' + (latest.solution || []).length + ' 部分' + (latest.journal && latest.journal.length ? ' · 含会计分录' : '') }),
+        h('div', { class: 'row', style: 'margin-top:12px' },
+          h('a', { class: 'btn pri', href: '#/problem/' + latest.id }, '开始做题 →'),
+          nc || nv ? h('a', { class: 'btn', href: '#/problem/' + latest.id + '/cards' }, '复习卡 ' + nc + ' 张' + (nv ? ' · 变形 ' + nv + ' 道' : ''))
+            : h('span', { class: 'muted', text: '复习卡下午 1 点推送' }))));
+    } else v.appendChild(h('p', { class: 'empty', text: '还没有大题，等管家推送。' }));
+
+    if (again.length) {
+      v.appendChild(h('h2', { text: '待复讲' }));
+      v.appendChild(h('div', { class: 'list two' }, again.slice().reverse().map(problemItem)));
+    }
+
     var nd = nextDate();
     if (nd) {
-      var dd = new Date(nd.start);
-      v.appendChild(h('a', { class: 'card nextdate', href: '#/dates', style: 'display:flex;text-decoration:none;color:inherit' },
+      v.appendChild(h('h2', { text: '下一个关键日期' }));
+      v.appendChild(h('a', { class: 'card nextdate', href: '#/dates' },
         h('div', { class: 'd' }, h('b', { text: String(Math.max(0, daysTo(Date.parse(nd.start)))) }), '天后'),
         h('div', null, h('b', { text: nd.label }), h('div', { class: 'muted', text: nd.when }))));
     }
-    var latest = ps[ps.length - 1];
-    if (latest) {
-      v.appendChild(h('div', { class: 'sechead' }, h('h2', { text: '最新大题' }), h('a', { class: 'btn', href: '#/problems' }, '全部大题')));
-      v.appendChild(renderProblem(latest));
-      v.appendChild(h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/problem/' + latest.id }, '单独打开这道题')));
-      var withCards = ps.slice().reverse().filter(function (p) { return p.cards && p.cards.length; })[0];
-      if (withCards) { v.appendChild(cardsSection(withCards)); }
-    } else v.appendChild(h('p', { class: 'empty', text: '还没有大题，等管家推送。' }));
     if (state.progress && state.progress.log && state.progress.log.length) {
       v.appendChild(h('h2', { text: '最近动态' }));
       v.appendChild(h('div', { class: 'card' }, h('ul', { class: 'tl' }, state.progress.log.slice(0, 5).map(function (l, i) { return h('li', { class: i === 0 ? 'on' : '' }, h('b', { text: l.date }), h('div', { text: l.text })); }))));
@@ -197,51 +286,53 @@
   function viewProblems() {
     var v = h('div', null, h('h1', { text: '大题档案' }));
     var q = h('input', { class: 'search', type: 'search', placeholder: '搜索标题、专题或考点', 'aria-label': '搜索大题', enterkeyhint: 'search' });
+    q.value = ui.q;
     var list = h('div', { class: 'list two' });
     function paint() {
       var kw = q.value.trim().toLowerCase();
+      ui.q = q.value;
       list.textContent = '';
       var arr = state.problems.slice().reverse().filter(function (p) {
         return !kw || (p.title + p.topic + p.subject + (p.points || []).join(' ')).toLowerCase().indexOf(kw) >= 0;
       });
       if (!arr.length) list.appendChild(h('p', { class: 'empty', text: '没有匹配的大题' }));
-      arr.forEach(function (p) {
-        list.appendChild(h('a', { class: 'item', href: '#/problem/' + p.id },
-          h('div', { class: 'no', text: String(p.n) }),
-          h('div', { class: 'tx' }, h('b', { text: p.title }), h('span', { class: 'muted', text: p.subject + ' · ' + p.topic + ' · ' + fmtDate(p.date) })),
-          chip(statusOf(p.id).status)));
-      });
+      arr.forEach(function (p) { list.appendChild(problemItem(p)); });
     }
     q.addEventListener('input', paint);
     v.appendChild(q); v.appendChild(list); paint();
+    if (state.partial) v.appendChild(h('p', { class: 'muted', style: 'text-align:center', text: '正在加载更早的大题…' }));
     return v;
   }
 
-  function viewProblem(id) {
+  function viewProblem(id, sub) {
     var i = state.problems.findIndex(function (p) { return p.id === id; });
-    if (i < 0) return h('div', null, h('p', { class: 'empty', text: '找不到这道题' }), h('a', { class: 'btn', href: '#/problems' }, '返回大题档案'));
+    if (i < 0) return h('div', null, h('p', { class: 'empty', text: state.partial ? '正在加载这道题…' : '找不到这道题' }), h('a', { class: 'btn', href: '#/problems' }, '返回大题档案'));
     var p = state.problems[i], v = h('div');
-    v.appendChild(h('a', { class: 'btn', href: '#/problems' }, '← 大题档案'));
-    v.appendChild(renderProblem(p, { open: true }));
+    v.appendChild(h('a', { class: 'btn ghost back', href: '#/problems' }, '← 大题档案'));
+    v.appendChild(renderProblem(p));
     v.appendChild(cardsSection(p));
     var prev = state.problems[i - 1], next = state.problems[i + 1];
     v.appendChild(h('div', { class: 'pager' },
       prev ? h('a', { class: 'btn', href: '#/problem/' + prev.id }, '← 大题 ' + prev.n) : h('span'),
       next ? h('a', { class: 'btn', href: '#/problem/' + next.id }, '大题 ' + next.n + ' →') : h('span')));
+    if (sub === 'cards') v.dataset.jump = 'cards-' + p.id;
     return v;
   }
 
   function viewCards() {
     var v = h('div', null, h('h1', { text: '复习卡' }));
-    var withCards = state.problems.filter(function (p) { return p.cards && p.cards.length; }).reverse();
+    var withCards = state.problems.filter(function (p) { return (p.cards && p.cards.length) || (p.variant && p.variant.length); }).reverse();
     if (!withCards.length) { v.appendChild(h('p', { class: 'empty', text: '还没有复习卡（每天下午 1 点推送）' })); return v; }
     var m = store(LS.cards), total = 0, ok = 0;
-    withCards.forEach(function (p) { p.cards.forEach(function (c, i) { total++; if (m[p.id + ':c' + i] === 'ok') ok++; }); });
-    v.appendChild(h('div', { class: 'card' }, h('div', { class: 'muted', text: '本机“记得”进度' }), h('div', { class: 'bar' }, h('i', { style: 'width:' + Math.round(ok / total * 100) + '%' })), h('div', { text: ok + ' / ' + total + ' 张已标记记得' })));
+    withCards.forEach(function (p) { (p.cards || []).forEach(function (c, i) { total++; if (m[p.id + ':c' + i] === 'ok') ok++; }); });
+    if (total) v.appendChild(h('div', { class: 'card' }, h('div', { class: 'muted', text: '本机“记得”进度' }), h('div', { class: 'bar' }, h('i', { style: 'width:' + Math.round(ok / total * 100) + '%' })), h('div', { text: ok + ' / ' + total + ' 张已标记记得' })));
     withCards.forEach(function (p) {
-      v.appendChild(h('h2', { text: '大题 ' + p.n + '：' + p.title }));
-      p.cards.forEach(function (c, i) { v.appendChild(flash(c, p.id + ':c' + i)); });
-      (p.variant || []).forEach(function (c, i) { v.appendChild(h('div', { class: 'muted', text: '变形小题' })); v.appendChild(flash(c, p.id + ':v' + i, false)); });
+      v.appendChild(h('h2', null, h('a', { class: 'plain', href: '#/problem/' + p.id, text: '大题 ' + p.n + '：' + p.title })));
+      (p.cards || []).forEach(function (c, i) { v.appendChild(flash(c, p.id + ':c' + i)); });
+      if (p.variant && p.variant.length) {
+        v.appendChild(h('div', { class: 'sublabel', text: '变形小题' }));
+        p.variant.forEach(function (c, i) { v.appendChild(flash(c, p.id + ':v' + i, false)); });
+      }
     });
     return v;
   }
@@ -250,16 +341,18 @@
     var P = state.progress, v = h('div', null, h('h1', { text: '学习进度' }));
     if (!P) return v;
     v.appendChild(h('div', { class: 'card' }, h('div', { class: 'muted', text: '截至 ' + P.asOf }), h('h3', { text: P.currentPhase }), h('div', null, '当前科目：' + P.currentSubject + ' · 专题：' + P.currentTopic)));
-    function block(title, arr, nameKey, extra) {
-      v.appendChild(h('h2', { text: title }));
-      v.appendChild(h('div', { class: 'card' }, h('ul', { class: 'tl' }, (arr || []).map(function (x) {
+    var grid = h('div', { class: 'grid two' });
+    function block(title, arr, nameKey, extra, target) {
+      if (!arr || !arr.length) return;
+      target.appendChild(h('section', null, h('h2', { text: title }), h('div', { class: 'card' }, h('ul', { class: 'tl' }, arr.map(function (x) {
         var cls = /已完成/.test(x.status) ? 'done' : /进行中/.test(x.status) ? 'on' : '';
         return h('li', { class: cls }, h('div', { class: 'row' }, h('b', { text: x[nameKey] }), chip(x.status)), extra(x) ? h('div', { class: 'muted', text: extra(x) }) : null);
-      }))));
+      })))));
     }
-    block('阶段安排', P.phases, 'name', function (x) { return x.focus; });
-    block('五科进度', P.subjects, 'name', function (x) { return [x.phase, x.note].filter(Boolean).join(' · '); });
-    block('会计专题', P.topics, 'name', function (x) { return x.note; });
+    block('阶段安排', P.phases, 'name', function (x) { return x.focus; }, grid);
+    block('五科进度', P.subjects, 'name', function (x) { return [x.phase, x.note].filter(Boolean).join(' · '); }, grid);
+    v.appendChild(grid);
+    block('会计专题', P.topics, 'name', function (x) { return x.note; }, v);
     if (P.log && P.log.length) {
       v.appendChild(h('h2', { text: '动态记录' }));
       v.appendChild(h('div', { class: 'card' }, h('ul', { class: 'tl' }, P.log.map(function (l, i) { return h('li', { class: i === 0 ? 'on' : '' }, h('b', { text: l.date }), h('div', { text: l.text })); }))));
@@ -270,12 +363,12 @@
   function viewDates() {
     var v = h('div', null, h('h1', { text: '关键日期' }));
     v.appendChild(h('p', { class: 'muted', text: '全部为北京时间。标“预估”的为按往年惯例推算，官方尚未公布。' }));
-    var list = h('div', { class: 'list' });
+    var list = h('div', { class: 'list two' });
     state.dates.forEach(function (d) {
       var past = Date.parse(d.end || d.start) < Date.now();
-      list.appendChild(h('div', { class: 'card', style: 'margin:0;' + (past ? 'opacity:.55' : '') },
+      list.appendChild(h('div', { class: 'card date' + (past ? ' past' : '') },
         h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', { text: d.label }), d.estimate ? chip('预估') : h('span', { class: 'chip ok', text: '官方' })),
-        h('div', { style: 'color:var(--accent);font-weight:700', text: d.when }),
+        h('div', { class: 'when', text: d.when }),
         d.note ? h('div', { class: 'muted', text: d.note }) : null));
     });
     v.appendChild(list);
@@ -283,51 +376,109 @@
     return v;
   }
 
+  function skeleton() {
+    return h('div', { class: 'sk-wrap', 'aria-label': '加载中' },
+      h('div', { class: 'hero' }, h('div', { class: 'sk sk-card' }), h('div', { class: 'sk sk-card' })),
+      h('div', { class: 'sk sk-line' }), h('div', { class: 'sk sk-block' }));
+  }
+
   /* ---------- 路由与启动 ---------- */
-  var TABS = [['#/', '今日', '☀︎'], ['#/problems', '大题', '▤'], ['#/cards', '复习卡', '◧'], ['#/progress', '进度', '◔'], ['#/dates', '日期', '☷']];
-  function route() { var m = (location.hash || '#/').match(/^#\/([^/]*)\/?(.*)$/); return { name: m ? m[1] : '', arg: m ? decodeURIComponent(m[2]) : '' }; }
+  var TABS = [['#/', '今日'], ['#/problems', '大题'], ['#/cards', '复习卡'], ['#/progress', '进度'], ['#/dates', '日期']];
+  function route() { var m = (location.hash || '#/').match(/^#\/([^/]*)\/?([^/]*)\/?(.*)$/); return { name: m ? m[1] : '', arg: m ? decodeURIComponent(m[2]) : '', sub: m ? m[3] : '' }; }
+  var tabsBuilt = false;
   function renderTabs(cur) {
-    var nav = document.getElementById('tabs'); nav.textContent = '';
-    TABS.forEach(function (t) {
-      var name = t[0].slice(2), on = (cur === name) || (cur === 'problem' && name === 'problems');
-      nav.appendChild(h('a', { class: 'tab', href: t[0], 'aria-current': on ? 'page' : null }, h('span', { class: 'ic', 'aria-hidden': 'true', text: t[2] }), t[1]));
+    var nav = document.getElementById('tabs');
+    if (!tabsBuilt) {
+      TABS.forEach(function (t) {
+        var name = t[0].slice(2);
+        nav.appendChild(h('a', { class: 'tab', href: t[0], 'data-tab': name, 'aria-label': t[1] }, h('span', { class: 'ic', html: icon(name) }), h('span', { class: 'tl-t', text: t[1] })));
+      });
+      tabsBuilt = true;
+    }
+    nav.querySelectorAll('.tab').forEach(function (a) {
+      var name = a.getAttribute('data-tab'), on = (cur === name) || (cur === 'problem' && name === 'problems');
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
   }
   function render() {
-    var r = route(), view;
+    var r = route(), view, key = location.hash || '#/';
+    var y = key === lastRoute && lastHadView ? window.scrollY : null;
     renderTabs(r.name);
+    document.body.setAttribute('data-route', r.name || 'home');
     app.textContent = '';
-    if (state.error) app.appendChild(h('div', { class: 'err', text: '数据加载失败：' + state.error + '。请稍后点击页脚“刷新数据”。' }));
-    if (!state.progress) { if (!state.error) app.appendChild(h('p', { class: 'loading', text: '加载中…' })); return; }
+    if (state.offline) app.appendChild(h('div', { class: 'note', text: '当前离线，显示的是上次缓存的数据。联网后会自动更新。' }));
+    if (state.error) app.appendChild(h('div', { class: 'err', role: 'alert', text: '数据加载失败：' + state.error + '。请稍后点击页脚“刷新数据”。' }));
+    if (!state.progress) { if (!state.error) app.appendChild(skeleton()); lastRoute = key; lastHadView = false; return; }
+    app.removeAttribute('aria-busy');
     switch (r.name) {
       case 'problems': view = viewProblems(); break;
-      case 'problem': view = viewProblem(r.arg); break;
+      case 'problem': view = viewProblem(r.arg, r.sub); break;
       case 'cards': view = viewCards(); break;
       case 'progress': view = viewProgress(); break;
       case 'dates': view = viewDates(); break;
       default: view = viewHome();
     }
     app.appendChild(view);
-    var asof = document.getElementById('asof');
-    asof.textContent = '数据截至 ' + state.progress.asOf;
+    document.getElementById('asof').textContent = '数据截至 ' + state.progress.asOf;
+    if (y != null) window.scrollTo(0, y);
+    else if (view.dataset.jump) { var t = document.getElementById(view.dataset.jump); if (t) t.scrollIntoView(); }
+    else if (lastRoute != null) window.scrollTo(0, 0);
+    lastRoute = key; lastHadView = true;
   }
-  var lastHash = null;
-  window.addEventListener('hashchange', function () { render(); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', render);
 
-  function load() {
-    state.error = null;
-    return getJSON('data/index.json').then(function (idx) {
-      state.index = idx;
-      var files = (idx.problems || []).map(function (f) { return getJSON('data/' + f); });
-      return Promise.all([getJSON('data/progress.json'), Promise.all(files), idx.dates ? getJSON('data/' + idx.dates).catch(function () { return null; }) : null]);
-    }).then(function (res) {
-      state.progress = res[0];
-      state.problems = res[1].reduce(function (a, x) { return a.concat(Array.isArray(x) ? x : [x]); }, []).sort(function (a, b) { return a.n - b.n; });
-      state.dates = (res[2] && res[2].items) || [];
-    }).catch(function (e) { state.error = e.message || String(e); });
+  // 数据有变化才重绘，避免切回页面时打断阅读
+  function commit() {
+    var paths = (state.index && state.index.problems) || [];
+    state.problems = paths.reduce(function (a, f) { var x = files[f]; return x ? a.concat(Array.isArray(x) ? x : [x]) : a; }, [])
+      .sort(function (a, b) { return a.n - b.n; });
+    state.partial = paths.some(function (f) { return !(f in files); });
+    var sig = JSON.stringify([state.progress, state.problems, state.dates, state.error, state.offline, state.partial]);
+    if (sig !== lastSig) { lastSig = sig; render(); }
   }
-  document.getElementById('refresh').addEventListener('click', function () { load().then(render); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && state.progress) load().then(render); });
+
+  function load(full) {
+    if (inflight) return inflight;
+    var errs = [];
+    function fail(e) { errs.push(e.message || String(e)); return null; }
+    state.offline = false;
+    inflight = getJSON('data/index.json', true).then(function (idx) {
+      state.index = idx;
+      var paths = idx.problems || [], hot = paths.slice(-HOT);
+      var cold = paths.filter(function (f) { return hot.indexOf(f) < 0 && (full || !(f in files)); });
+      return Promise.all([
+        getJSON('data/progress.json', true),
+        idx.dates ? getJSON('data/' + idx.dates, true).catch(function () { return null; }) : null,
+        Promise.all(hot.map(function (f) { return getJSON('data/' + f, true).then(function (x) { files[f] = x; }, fail); }))
+      ]).then(function (res) {
+        state.progress = res[0];
+        if (res[1]) state.dates = res[1].items || [];
+        state.error = errs.length ? errs.join('；') : null;
+        commit();
+        if (!cold.length) return;
+        return Promise.all(cold.map(function (f) { return getJSON('data/' + f, false).then(function (x) { files[f] = x; }, fail); }))
+          .then(function () { state.error = errs.length ? errs.join('；') : null; commit(); });
+      });
+    }).catch(function (e) {
+      state.error = e.message || String(e);
+      if (/Failed to fetch|NetworkError|Load failed/i.test(state.error)) state.error = '网络连接失败';
+      commit();
+    }).then(function () { state.loadedAt = Date.now(); inflight = null; });
+    return inflight;
+  }
+
+  var refreshBtn = document.getElementById('refresh');
+  refreshBtn.addEventListener('click', function () {
+    refreshBtn.disabled = true; refreshBtn.textContent = '刷新中…';
+    load(true).then(function () { refreshBtn.disabled = false; refreshBtn.textContent = '刷新数据'; });
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && state.loadedAt && Date.now() - state.loadedAt > 30000) load(false);
+  });
+  window.addEventListener('online', function () { load(false); });
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
   render();
-  load().then(render);
+  load(true);
 })();

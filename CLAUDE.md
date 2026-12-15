@@ -5,7 +5,7 @@ CICPA（中国注册会计师）2027 专业阶段备考站：皇上（Yunheng）
 纯静态站点，部署在 GitHub Pages：<https://kataomoiii-lyh.github.io/cicpa-2027/>（main 分支根目录，推送后约 1 分钟生效）。
 
 ## 你的任务
-在这台 Windows 电脑上改进 **界面美观度与性能**。只改 UI 文件：`index.html`、`css/`、`js/`、`assets/`、`manifest.webmanifest`。
+在这台 Windows 电脑上改进 **界面美观度与性能**。只改 UI 文件：`index.html`、`css/`、`js/`、`assets/`、`manifest.webmanifest`、`sw.js`。
 
 ## 皇上的偏好（必须遵守）
 - 所有界面文字用**简体中文**。
@@ -22,17 +22,23 @@ CICPA（中国注册会计师）2027 专业阶段备考站：皇上（Yunheng）
 
 ## 目录结构
 ```
-index.html              入口（单页，hash 路由：#/ #/problems #/problem/p1 #/cards #/progress #/dates）
+index.html              入口（单页，hash 路由：#/ #/problems #/problem/p1 #/problem/p1/cards #/cards #/progress #/dates）
 css/style.css           样式（CSS 变量 + 深色模式 + 响应式）
 js/app.js               全部逻辑（原生 JS，无依赖）
 assets/                 图标（apple-touch-icon.png 180px，icon-192/512.png）
 manifest.webmanifest    PWA 清单
+sw.js                   离线缓存（Service Worker，联网优先，断网时用上次缓存）
 data/index.json         清单：{version, updated, problems:["problems/0001.json",…], dates:"dates.json"}
 data/progress.json      进度与状态
 data/problems/NNNN.json 每道大题一个文件（NNNN = 题号补零到 4 位）
 data/dates.json         关键日期 {items:[{start,end,when,label,note,estimate}]}
 ```
-前端取数方式：先 `fetch('data/index.json')`，再按清单取各题文件和 `progress.json`；所有请求带 `?v=时间戳` 且 `cache:'no-store'`，保证每日更新立即可见。
+前端取数方式（`js/app.js` 的 `load()`）：
+- `index.json`、`progress.json`、`dates.json` 和清单里**最后 3 道题**：每次都带 `?v=时间戳` + `cache:'no-store'`，保证早上推题、下午补卡片立即可见。
+- 更早的题：不带时间戳，用 `cache:'no-cache'` 走 ETag 校验（没变化只回 304）。管家若修改旧题，最多约 10 分钟（GitHub Pages CDN 缓存）后可见；点页脚“刷新数据”会全部重新校验。
+- 先取“清单 + 进度 + 最新 3 道”就渲染，更早的题在后台补齐；切回页面（离开超过 30 秒）只更新清单、进度、日期和最新 3 道。
+- 数据没变化就不重绘；有变化时重绘会保留展开的解析、翻开的答案和滚动位置。
+- `sw.js` 对所有同源 GET 请求“联网优先”，成功即写入缓存（缓存键去掉 `?v=`）；断网时用缓存，并在页面顶部提示“当前离线”。
 
 ## 数据格式（不要改）
 **大题** `data/problems/NNNN.json`（单个对象）：
@@ -68,7 +74,7 @@ python -m http.server 8000
 ## 发布
 ```powershell
 git pull --rebase
-git add index.html css js assets manifest.webmanifest CLAUDE.md README.md
+git add index.html css js assets manifest.webmanifest sw.js CLAUDE.md README.md
 git commit -m "ui: …"
 git push
 ```
@@ -78,5 +84,7 @@ git push
 - 390px 宽（iPhone）：无横向溢出，底部导航不遮挡内容，刘海 / Home 条区域安全。
 - iPad 竖屏 / 横屏：布局合理，不是把手机页面简单拉宽。
 - 深色模式文字对比度足够。
-- 会计分录块可横向滚动。
+- 会计分录：宽屏为“科目 | 借方 | 贷方”三列；手机上科目可折行、金额始终可见（解析不出金额时退回原样显示，可横向滚动）。
+- iPad 横屏（≥1024px）题目详情为左右两栏。
+- 断网后刷新仍能打开，并显示“当前离线”提示。
 - 断网或数据加载失败时有友好提示。
