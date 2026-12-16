@@ -1,8 +1,9 @@
 {
  "version": 1,
- "updated": "2026-12-15",
+ "updated": "2026-12-16",
  "problems": [
-  "problems/0001.json"
+  "problems/0001.json",
+  "problems/0002.json"
  ],
  "dates": "dates.json"
 }
