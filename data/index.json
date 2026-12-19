@@ -1,11 +1,12 @@
 {
  "version": 1,
- "updated": "2026-12-18",
+ "updated": "2026-12-19",
  "problems": [
   "problems/0001.json",
   "problems/0002.json",
   "problems/0003.json",
-  "problems/0004.json"
+  "problems/0004.json",
+  "problems/0005.json"
  ],
  "dates": "dates.json"
 }
