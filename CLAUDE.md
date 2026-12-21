@@ -1,13 +1,13 @@
-# CLAUDE.md —— 给皇上的 Claude 的工作说明
+# CLAUDE.md —— 站点维护与协作说明
 
 ## 项目是什么
-CICPA（中国注册会计师）2027 专业阶段备考站：皇上（Yunheng）每天用手机 / iPad / 电脑打开，看当天的会计大题（计算分析题、综合题）、复习卡、变形小题，并查看学习进度和关键日期。
+CICPA（中国注册会计师）2027 专业阶段备考站：用于每天在手机 / iPad / 电脑上打开，看当天的会计大题（计算分析题、综合题）、复习卡、变形小题，并查看学习进度和关键日期。
 纯静态站点，部署在 GitHub Pages：<https://kataomoiii-lyh.github.io/cicpa-2027/>（main 分支根目录，推送后约 1 分钟生效）。
 
 ## 你的任务
-在这台 Windows 电脑上改进 **界面美观度与性能**。只改 UI 文件：`index.html`、`css/`、`js/`、`assets/`、`manifest.webmanifest`、`sw.js`。
+在本地改进 **界面美观度与性能**。只改 UI 文件：`index.html`、`css/`、`js/`、`assets/`、`manifest.webmanifest`、`sw.js`。
 
-## 皇上的偏好（必须遵守）
+## 界面与性能偏好（必须遵守）
 - 所有界面文字用**简体中文**。
 - **iPhone（Safari，约 390px 宽）、iPad（竖屏 + 横屏）、桌面浏览器都必须正常显示**，这是硬性要求：保留 viewport meta、`safe-area-inset`、点击目标 ≥ 44px、正文字号不小于 16px、深色模式（`prefers-color-scheme`）、表格 / 会计分录在容器内横向滚动而不撑破页面。
 - 界面要干净、好看、快：不要引入重型框架、不要依赖外部 CDN；保持“无构建步骤”，直接 `index.html + css + js` 即可运行。
@@ -88,3 +88,10 @@ git push
 - iPad 横屏（≥1024px）题目详情为左右两栏。
 - 断网后刷新仍能打开，并显示“当前离线”提示。
 - 断网或数据加载失败时有友好提示。
+
+## 章节总结数据约定（v2）
+- 每份章节总结一个文件：`data/summaries/<文件名>.json`（例如 `data/summaries/acc-19.json`、`data/summaries/acc-27.json`）。
+- `data/index.json` 可含 `"summaries": ["summaries/acc-19.json", ...]`，按学习顺序排列。
+- `data/progress.json` 可含 `"summaryStatus": [{"id":"s-acc-19","status":"未读|已读|需重读","note":""}]`；正式状态以 `data/progress.json` 为准，前端“已读”按钮仅存本机。
+- 路由：`#/summaries`（列表）、`#/summary/<id>`（正文）。单份总结必填 `id`、`subject`、`title`、`date`、`sections`；`blocks` 仅支持 `text`、`list`、`table`、`journal`、`warn` 五种类型（未知类型跳过）。
+- **公开仓库内容红线**：所有内容必须原创，不放任何辅导机构原题或照抄教材，不写入姓名、学校、行程等个人信息。
