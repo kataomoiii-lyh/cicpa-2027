@@ -12,6 +12,7 @@
  ],
  "dates": "dates.json",
  "summaries": [
-  "summaries/acc-19.json"
+  "summaries/acc-19.json",
+  "summaries/acc-06.json"
  ]
 }
