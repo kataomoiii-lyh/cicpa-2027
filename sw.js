@@ -1,8 +1,8 @@
 /* CICPA 2027 备考站 —— 离线缓存（Service Worker）。
  * 策略：一律“联网优先”，联网成功就把结果存进缓存；断网或超时才用缓存，并加 x-sw-cache 响应头让页面显示“离线”提示。
  * 因此界面和数据更新都能立即生效，不需要改版本号；只有改了下面的 SHELL 列表时才需要把 CACHE 名字 +1。 */
-var CACHE = 'cicpa-v1';
-var SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'manifest.webmanifest', 'assets/icon-192.png', 'assets/apple-touch-icon.png'];
+var CACHE = 'cicpa-v2';
+var SHELL = ['./', 'index.html', 'css/style.css', 'js/study.js', 'js/app.js', 'manifest.webmanifest', 'assets/icon-192.png', 'assets/apple-touch-icon.png'];
 var TIMEOUT = 6000; // 网络超过 6 秒没响应且有缓存时，先用缓存
 
 self.addEventListener('install', function (e) {

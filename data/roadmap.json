@@ -1,0 +1,652 @@
+{
+ "version": 1,
+ "updated": "2026-12-21",
+ "subjects": [
+  {
+   "name": "会计",
+   "short": "会计"
+  },
+  {
+   "name": "财务成本管理",
+   "short": "财管"
+  },
+  {
+   "name": "税法",
+   "short": "税法"
+  },
+  {
+   "name": "经济法",
+   "short": "经济法"
+  },
+  {
+   "name": "公司战略与风险管理",
+   "short": "战略"
+  },
+  {
+   "name": "全科",
+   "short": "模考"
+  }
+ ],
+ "segments": [
+  {
+   "id": "acc-0",
+   "subject": "会计",
+   "name": "第 0 段",
+   "title": "补教材，做完大题 1–7",
+   "kind": "主线",
+   "start": "2026-12-22",
+   "end": "2026-12-27",
+   "chapters": [
+    "acc-19",
+    "acc-06"
+   ],
+   "days": [
+    {
+     "date": "2026-12-22",
+     "tasks": [
+      {
+       "type": "summary",
+       "id": "s-acc-19"
+      },
+      {
+       "type": "text",
+       "text": "看教材第 19 章"
+      },
+      {
+       "type": "problem",
+       "id": "p1"
+      },
+      {
+       "type": "cards",
+       "id": "p1"
+      }
+     ]
+    },
+    {
+     "date": "2026-12-23",
+     "tasks": [
+      {
+       "type": "problem",
+       "id": "p2"
+      },
+      {
+       "type": "problem",
+       "id": "p3"
+      },
+      {
+       "type": "cards",
+       "id": "p2"
+      },
+      {
+       "type": "cards",
+       "id": "p3"
+      }
+     ]
+    },
+    {
+     "date": "2026-12-24",
+     "tasks": [
+      {
+       "type": "summary",
+       "id": "s-acc-06"
+      },
+      {
+       "type": "text",
+       "text": "看教材第 6 章"
+      }
+     ]
+    },
+    {
+     "date": "2026-12-25",
+     "tasks": [
+      {
+       "type": "problem",
+       "id": "p4"
+      },
+      {
+       "type": "problem",
+       "id": "p5"
+      },
+      {
+       "type": "cards",
+       "id": "p4"
+      },
+      {
+       "type": "cards",
+       "id": "p5"
+      }
+     ]
+    },
+    {
+     "date": "2026-12-26",
+     "tasks": [
+      {
+       "type": "problem",
+       "id": "p6"
+      },
+      {
+       "type": "problem",
+       "id": "p7"
+      },
+      {
+       "type": "cards",
+       "id": "p6"
+      },
+      {
+       "type": "cards",
+       "id": "p7"
+      }
+     ]
+    },
+    {
+     "date": "2026-12-27",
+     "tasks": [
+      {
+       "type": "text",
+       "text": "整理错题"
+      },
+      {
+       "type": "text",
+       "text": "所得税客观题 20 道"
+      },
+      {
+       "type": "text",
+       "text": "长期股权投资客观题 20 道"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "acc-1",
+   "subject": "会计",
+   "name": "第 1 段",
+   "title": "企业合并、合并财务报表",
+   "kind": "主线",
+   "start": "2026-12-28",
+   "end": "2027-01-10",
+   "chapters": [
+    "acc-26",
+    "acc-27"
+   ],
+   "daily": "客观题 10–15 道"
+  },
+  {
+   "id": "acc-2",
+   "subject": "会计",
+   "name": "第 2 段",
+   "title": "金融工具",
+   "kind": "主线",
+   "start": "2027-01-11",
+   "end": "2027-01-24",
+   "chapters": [
+    "acc-13"
+   ],
+   "daily": "客观题 10–15 道"
+  },
+  {
+   "id": "acc-3",
+   "subject": "会计",
+   "name": "第 3 段",
+   "title": "收入、租赁",
+   "kind": "主线",
+   "start": "2027-01-25",
+   "end": "2027-02-07",
+   "chapters": [
+    "acc-17",
+    "acc-14"
+   ],
+   "daily": "客观题 10–15 道"
+  },
+  {
+   "id": "acc-4",
+   "subject": "会计",
+   "name": "第 4 段",
+   "title": "股份支付、借款费用、非货币性资产交换、债务重组",
+   "kind": "主线",
+   "start": "2027-02-08",
+   "end": "2027-02-21",
+   "chapters": [
+    "acc-10",
+    "acc-11",
+    "acc-20",
+    "acc-21"
+   ],
+   "daily": "客观题 10–15 道"
+  },
+  {
+   "id": "acc-5",
+   "subject": "会计",
+   "name": "第 5 段",
+   "title": "差错更正、日后事项、外币折算、每股收益",
+   "kind": "主线",
+   "start": "2027-02-22",
+   "end": "2027-03-07",
+   "chapters": [
+    "acc-24",
+    "acc-25",
+    "acc-22",
+    "acc-28"
+   ],
+   "daily": "客观题 10–15 道"
+  },
+  {
+   "id": "acc-6",
+   "subject": "会计",
+   "name": "第 6 段",
+   "title": "客观题为主的章节",
+   "kind": "主线",
+   "start": "2027-03-08",
+   "end": "2027-03-21",
+   "chapters": [
+    "acc-02",
+    "acc-03",
+    "acc-04",
+    "acc-05",
+    "acc-07",
+    "acc-08",
+    "acc-09",
+    "acc-12",
+    "acc-15",
+    "acc-16",
+    "acc-18"
+   ],
+   "daily": "客观题 20 道"
+  },
+  {
+   "id": "acc-7",
+   "subject": "会计",
+   "name": "第 7 段",
+   "title": "收尾章节，所得税综合题回炉，两套综合卷",
+   "kind": "主线",
+   "start": "2027-03-22",
+   "end": "2027-04-04",
+   "chapters": [
+    "acc-01",
+    "acc-23",
+    "acc-29",
+    "acc-30",
+    "acc-31"
+   ],
+   "daily": "客观题 10–15 道"
+  },
+  {
+   "id": "acc-8",
+   "subject": "会计",
+   "name": "保温",
+   "title": "每周一套客观题，一道综合题",
+   "kind": "副线",
+   "start": "2027-04-26",
+   "end": "2027-05-30",
+   "chapters": []
+  },
+  {
+   "id": "acc-9",
+   "subject": "会计",
+   "name": "二轮",
+   "title": "综合题和错题",
+   "kind": "副线",
+   "start": "2027-07-12",
+   "end": "2027-08-01",
+   "chapters": []
+  },
+  {
+   "id": "fin-1",
+   "subject": "财务成本管理",
+   "name": "一轮",
+   "title": "分段表 1 月初给出",
+   "kind": "副线",
+   "start": "2027-01-18",
+   "end": "2027-04-25",
+   "chapters": []
+  },
+  {
+   "id": "fin-2",
+   "subject": "财务成本管理",
+   "name": "二轮",
+   "title": "计算题和错题",
+   "kind": "副线",
+   "start": "2027-07-12",
+   "end": "2027-08-01",
+   "chapters": []
+  },
+  {
+   "id": "tax-1",
+   "subject": "税法",
+   "name": "一轮",
+   "title": "用 2027 版教材，分段表 3 月下旬给出",
+   "kind": "主线",
+   "start": "2027-04-05",
+   "end": "2027-05-30",
+   "chapters": []
+  },
+  {
+   "id": "tax-2",
+   "subject": "税法",
+   "name": "二轮",
+   "title": "增值税、企业所得税综合题",
+   "kind": "副线",
+   "start": "2027-05-31",
+   "end": "2027-07-11",
+   "chapters": []
+  },
+  {
+   "id": "law-1",
+   "subject": "经济法",
+   "name": "一轮",
+   "title": "分段表 5 月中旬给出",
+   "kind": "主线",
+   "start": "2027-05-31",
+   "end": "2027-07-11",
+   "chapters": []
+  },
+  {
+   "id": "str-1",
+   "subject": "公司战略与风险管理",
+   "name": "一轮",
+   "title": "分段表 6 月底给出",
+   "kind": "主线",
+   "start": "2027-07-12",
+   "end": "2027-08-01",
+   "chapters": []
+  },
+  {
+   "id": "all-1",
+   "subject": "全科",
+   "name": "全科模考",
+   "title": "至少两次一天三科，其余时间清错题",
+   "kind": "主线",
+   "start": "2027-08-02",
+   "end": "2027-08-27",
+   "chapters": []
+  }
+ ],
+ "chapters": [
+  {
+   "id": "acc-19",
+   "subject": "会计",
+   "ch": "19",
+   "name": "所得税",
+   "pace": "细学",
+   "summary": "s-acc-19",
+   "need": 3
+  },
+  {
+   "id": "acc-06",
+   "subject": "会计",
+   "ch": "6",
+   "name": "长期股权投资",
+   "pace": "细学",
+   "summary": "s-acc-06",
+   "need": 4
+  },
+  {
+   "id": "acc-26",
+   "subject": "会计",
+   "ch": "26",
+   "name": "企业合并",
+   "pace": "细学",
+   "summary": "s-acc-26",
+   "need": 2
+  },
+  {
+   "id": "acc-27",
+   "subject": "会计",
+   "ch": "27",
+   "name": "合并财务报表",
+   "pace": "细学",
+   "summary": "s-acc-26",
+   "need": 4
+  },
+  {
+   "id": "acc-13",
+   "subject": "会计",
+   "ch": "13",
+   "name": "金融工具",
+   "pace": "细学",
+   "summary": "s-acc-13",
+   "need": 5
+  },
+  {
+   "id": "acc-17",
+   "subject": "会计",
+   "ch": "17",
+   "name": "收入、费用和利润",
+   "pace": "细学",
+   "summary": "s-acc-17",
+   "need": 3,
+   "topics": [
+    "收入"
+   ]
+  },
+  {
+   "id": "acc-14",
+   "subject": "会计",
+   "ch": "14",
+   "name": "租赁",
+   "pace": "细学",
+   "summary": "s-acc-14",
+   "need": 2
+  },
+  {
+   "id": "acc-10",
+   "subject": "会计",
+   "ch": "10",
+   "name": "股份支付",
+   "pace": "细学",
+   "summary": "s-acc-10",
+   "need": 1
+  },
+  {
+   "id": "acc-11",
+   "subject": "会计",
+   "ch": "11",
+   "name": "借款费用",
+   "pace": "细学",
+   "summary": "s-acc-11",
+   "need": 1
+  },
+  {
+   "id": "acc-20",
+   "subject": "会计",
+   "ch": "20",
+   "name": "非货币性资产交换",
+   "pace": "细学",
+   "summary": "s-acc-20",
+   "need": 1
+  },
+  {
+   "id": "acc-21",
+   "subject": "会计",
+   "ch": "21",
+   "name": "债务重组",
+   "pace": "细学",
+   "summary": "s-acc-21",
+   "need": 1
+  },
+  {
+   "id": "acc-24",
+   "subject": "会计",
+   "ch": "24",
+   "name": "会计政策、估计变更和差错更正",
+   "pace": "细学",
+   "summary": "s-acc-24",
+   "need": 1,
+   "topics": [
+    "会计政策、估计变更与差错更正",
+    "会计政策、估计变更和差错更正"
+   ]
+  },
+  {
+   "id": "acc-25",
+   "subject": "会计",
+   "ch": "25",
+   "name": "资产负债表日后事项",
+   "pace": "快过",
+   "summary": "s-acc-25",
+   "need": 1
+  },
+  {
+   "id": "acc-22",
+   "subject": "会计",
+   "ch": "22",
+   "name": "外币折算",
+   "pace": "细学",
+   "summary": "s-acc-22",
+   "need": 1
+  },
+  {
+   "id": "acc-28",
+   "subject": "会计",
+   "ch": "28",
+   "name": "每股收益",
+   "pace": "细学",
+   "summary": "s-acc-28",
+   "need": 1
+  },
+  {
+   "id": "acc-02",
+   "subject": "会计",
+   "ch": "2",
+   "name": "存货",
+   "pace": "快过",
+   "summary": "s-acc-02",
+   "need": 0
+  },
+  {
+   "id": "acc-03",
+   "subject": "会计",
+   "ch": "3",
+   "name": "固定资产",
+   "pace": "快过",
+   "summary": "s-acc-03",
+   "need": 0
+  },
+  {
+   "id": "acc-04",
+   "subject": "会计",
+   "ch": "4",
+   "name": "无形资产",
+   "pace": "快过",
+   "summary": "s-acc-04",
+   "need": 0
+  },
+  {
+   "id": "acc-05",
+   "subject": "会计",
+   "ch": "5",
+   "name": "投资性房地产",
+   "pace": "快过",
+   "summary": "s-acc-05",
+   "need": 0
+  },
+  {
+   "id": "acc-07",
+   "subject": "会计",
+   "ch": "7",
+   "name": "资产减值",
+   "pace": "快过",
+   "summary": "s-acc-07",
+   "need": 0
+  },
+  {
+   "id": "acc-08",
+   "subject": "会计",
+   "ch": "8",
+   "name": "负债",
+   "pace": "快过",
+   "summary": "s-acc-08",
+   "need": 0
+  },
+  {
+   "id": "acc-09",
+   "subject": "会计",
+   "ch": "9",
+   "name": "职工薪酬",
+   "pace": "快过",
+   "summary": "s-acc-09",
+   "need": 0
+  },
+  {
+   "id": "acc-12",
+   "subject": "会计",
+   "ch": "12",
+   "name": "或有事项",
+   "pace": "快过",
+   "summary": "s-acc-12",
+   "need": 0
+  },
+  {
+   "id": "acc-15",
+   "subject": "会计",
+   "ch": "15",
+   "name": "持有待售与终止经营",
+   "pace": "快过",
+   "summary": "s-acc-15",
+   "need": 0
+  },
+  {
+   "id": "acc-16",
+   "subject": "会计",
+   "ch": "16",
+   "name": "所有者权益",
+   "pace": "快过",
+   "summary": "s-acc-16",
+   "need": 0
+  },
+  {
+   "id": "acc-18",
+   "subject": "会计",
+   "ch": "18",
+   "name": "政府补助",
+   "pace": "快过",
+   "summary": "s-acc-18",
+   "need": 0
+  },
+  {
+   "id": "acc-01",
+   "subject": "会计",
+   "ch": "1",
+   "name": "总论",
+   "pace": "快过",
+   "summary": "s-acc-01",
+   "need": 0
+  },
+  {
+   "id": "acc-23",
+   "subject": "会计",
+   "ch": "23",
+   "name": "财务报告",
+   "pace": "快过",
+   "summary": "s-acc-23",
+   "need": 0
+  },
+  {
+   "id": "acc-29",
+   "subject": "会计",
+   "ch": "29",
+   "name": "公允价值计量",
+   "pace": "快过",
+   "summary": "s-acc-29",
+   "need": 0
+  },
+  {
+   "id": "acc-30",
+   "subject": "会计",
+   "ch": "30",
+   "name": "政府会计",
+   "pace": "快过",
+   "summary": "s-acc-30",
+   "need": 0
+  },
+  {
+   "id": "acc-31",
+   "subject": "会计",
+   "ch": "31",
+   "name": "民间非营利组织",
+   "pace": "快过",
+   "summary": "s-acc-31",
+   "need": 0
+  }
+ ]
+}
