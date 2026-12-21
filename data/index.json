@@ -10,5 +10,8 @@
   "problems/0006.json",
   "problems/0007.json"
  ],
- "dates": "dates.json"
+ "dates": "dates.json",
+ "summaries": [
+  "summaries/acc-19.json"
+ ]
 }
